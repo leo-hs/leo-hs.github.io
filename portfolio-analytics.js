@@ -14,7 +14,7 @@
       document.removeEventListener('prerenderingchange', onVisible);
       fetch('https://script.google.com/macros/s/AKfycbybD9ImOC1npuWHP6TCbHuLmrI6KzjD_haAl1WHApjznGFd9QjVoXho1ri3lSA6EQwo/exec', {
         method: 'POST', mode: 'no-cors', credentials: 'omit',
-        referrerPolicy: 'no-referrer', cache: 'no-store', redirect: 'manual',
+        referrerPolicy: 'no-referrer', cache: 'no-store',
         keepalive: true, body: 'portfolio-entry-v1'
       }).catch(() => {});
     }
