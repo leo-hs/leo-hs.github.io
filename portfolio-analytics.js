@@ -2,9 +2,10 @@
 (() => {
   'use strict';
   const { ga: GA, clarity: CLARITY } = document.currentScript.dataset;
-  if (!/^G-[A-Z0-9]+$/.test(GA || '')) return;
+  const measure = /^G-[A-Z0-9]+$/.test(GA || '');
   const replay = /^[a-z0-9]+$/.test(CLARITY || '');
-  const key = replay ? 'hs.analytics.v1' : 'hs.ga.v1';
+  if (!measure && !replay) return;
+  const key = measure ? (replay ? 'hs.analytics.v1' : 'hs.ga.v1') : 'hs.clarity.v1';
   const projects = ['ktown', 'hesse', 'analytics', 'octomatic', 'gru']
     .map(id => document.getElementById(id)).filter(Boolean);
   const footer = document.querySelector('footer .foot-in');
@@ -20,9 +21,9 @@
   panel.setAttribute('aria-label', 'Privacy settings');
   panel.style.cssText = 'position:fixed;z-index:10000;bottom:16px;right:16px;width:min(410px,calc(100vw - 32px));padding:18px;background:white;color:#181818;border:1px solid #ddd;border-radius:14px;box-shadow:0 6px 28px #0001;font:14px/1.5 var(--body);max-height:80vh;overflow:auto';
   panel.innerHTML = `<strong style="font:600 17px var(--display)">Privacy settings</strong>
-    <p style="margin:8px 0 14px">May I use cookies to see which projects interest visitors? <a style="text-decoration:underline" href="https://policies.google.com/technologies/partner-sites" target="_blank" rel="noopener noreferrer">Google Analytics</a> measures visits, time and clicks. ${replay ? '<a style="text-decoration:underline" href="https://privacy.microsoft.com/privacystatement" target="_blank" rel="noopener noreferrer">Microsoft Clarity</a> records interactions for heatmaps and session replay. ' : ''}Change your choice in the footer.</p>
+    <p style="margin:8px 0 14px">May I use cookies to see which projects interest visitors? ${measure ? '<a style="text-decoration:underline" href="https://policies.google.com/technologies/partner-sites" target="_blank" rel="noopener noreferrer">Google Analytics</a> measures visits, time and clicks. ' : ''}${replay ? '<a style="text-decoration:underline" href="https://privacy.microsoft.com/privacystatement" target="_blank" rel="noopener noreferrer">Microsoft Clarity</a> records interactions for heatmaps and session replay. ' : ''}Change your choice in the footer.</p>
     <details style="margin-bottom:12px"><summary style="cursor:pointer">Privacy notice</summary>
-      <p style="margin:6px 0">I use this information to improve my portfolio. If you allow analytics, Google${replay ? ' and Microsoft' : ''} can receive your page URL, referral source, device and browser information, IP address and cookie identifiers.${replay ? ' Microsoft also receives page content, clicks and scrolling to reconstruct visits.' : ''} I disable advertising storage. Your choice is stored in this browser. Declining stops future analytics on this page. It does not remove past reports.</p>
+      <p style="margin:6px 0">I use this information to improve my portfolio. If you allow analytics, ${measure && replay ? 'Google and Microsoft' : measure ? 'Google' : 'Microsoft'} can receive your page URL, referral source, device and browser information, IP address and cookie identifiers.${replay ? ' Microsoft also receives page content, clicks and scrolling to reconstruct visits.' : ''} I disable advertising storage. Your choice is stored in this browser. Declining stops future analytics on this page. It does not remove past reports.</p>
       <p>Embedded YouTube videos and external links have their own privacy practices. Questions? <a style="text-decoration:underline" href="mailto:haesung.lee.810@gmail.com">Contact Haesung</a>.</p>
     </details>
     <div style="display:flex;gap:10px"><button type="button" value="no">Decline</button><button type="button" value="yes">Allow analytics</button></div>`;
@@ -57,14 +58,16 @@
     if ((e.key === key || e.key === null) && e.newValue !== 'yes' && enabled) stop();
   });
   function consent(state) {
-    window.gtag('consent', 'update', { analytics_storage: state });
+    if (measure) window.gtag('consent', 'update', { analytics_storage: state });
     if (replay) window.clarity('consentv2', { analytics_Storage: state, ad_Storage: 'denied' });
   }
   function stop() {
     enabled = false;
-    window['ga-disable-' + GA] = true;
+    if (measure) window['ga-disable-' + GA] = true;
     consent('denied');
-    for (const name of ['_ga', '_ga_' + GA.slice(2), '_clck', '_clsk']) {
+    const cookies = measure ? ['_ga', '_ga_' + GA.slice(2)] : [];
+    if (replay) cookies.push('_clck', '_clsk');
+    for (const name of cookies) {
       document.cookie = name + '=; Max-Age=0; Path=/';
       document.cookie = name + '=; Max-Age=0; Path=/; Domain=' + location.hostname;
     }
@@ -79,25 +82,36 @@
   function start() {
     if (enabled || navigator.globalPrivacyControl) return;
     enabled = true;
-    window.dataLayer = window.dataLayer || [];
-    window.gtag = function () { window.dataLayer.push(arguments); };
+    if (measure) {
+      window.dataLayer = window.dataLayer || [];
+      window.gtag = function () { window.dataLayer.push(arguments); };
+    }
     if (replay) window.clarity = window.clarity || function () {
       (window.clarity.q = window.clarity.q || []).push(arguments);
     };
-    window.gtag('consent', 'default', {
+    if (measure) window.gtag('consent', 'default', {
       analytics_storage: 'denied', ad_storage: 'denied',
       ad_user_data: 'denied', ad_personalization: 'denied'
     });
     consent('granted');
-    window.gtag('js', new Date());
-    window.gtag('config', GA, { allow_google_signals: false, allow_ad_personalization_signals: false });
-    load('https://www.googletagmanager.com/gtag/js?id=' + GA);
+    if (measure) {
+      window.gtag('js', new Date());
+      window.gtag('config', GA, { allow_google_signals: false, allow_ad_personalization_signals: false });
+      load('https://www.googletagmanager.com/gtag/js?id=' + GA);
+    }
     if (replay) load('https://www.clarity.ms/tag/' + CLARITY);
 
     let current = null, last = 'none', since = 0, frame = 0;
     const seen = new Set();
     function emit(name, fields) {
-      if (enabled) window.gtag('event', name, fields);
+      if (!enabled) return;
+      if (measure) window.gtag('event', name, fields);
+      if (!replay) return;
+      if (name === 'project_view') window.clarity('event', 'view_' + fields.project_id);
+      if (name === 'contact_click') {
+        window.clarity('set', 'project_before_contact', fields.project_id);
+        window.clarity('event', 'contact_' + fields.contact_method);
+      }
     }
     function transition(next) {
       if (next === current) return;
