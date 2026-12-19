@@ -1,6 +1,29 @@
-// Portfolio analytics. Third-party tags load only after an explicit opt-in.
+// Count visible entries without browser identifiers. Detailed tags require opt-in.
 (() => {
   'use strict';
+  if (location.hostname !== 'leo-hs.github.io' || window.top !== window.self) return;
+  // A separate write-only endpoint keeps just one total per Pacific date.
+  // This signal is independent of the visitor's optional analytics choice.
+  function countEntry() {
+    const nav = performance.getEntriesByType?.('navigation')?.[0];
+    if (nav && nav.type !== 'navigate') return;
+    if (!nav && performance.navigation?.type > 0) return;
+    function onVisible() {
+      if (document.visibilityState !== 'visible' || document.prerendering) return;
+      document.removeEventListener('visibilitychange', onVisible);
+      document.removeEventListener('prerenderingchange', onVisible);
+      fetch('https://script.google.com/macros/s/AKfycbybD9ImOC1npuWHP6TCbHuLmrI6KzjD_haAl1WHApjznGFd9QjVoXho1ri3lSA6EQwo/exec', {
+        method: 'POST', mode: 'no-cors', credentials: 'omit',
+        referrerPolicy: 'no-referrer', cache: 'no-store', redirect: 'manual',
+        keepalive: true, body: 'portfolio-entry-v1'
+      }).catch(() => {});
+    }
+    document.addEventListener('visibilitychange', onVisible);
+    document.addEventListener('prerenderingchange', onVisible);
+    onVisible();
+  }
+  try { countEntry(); } catch { /* Keep consent controls available if counting fails. */ }
+
   const { ga: GA, clarity: CLARITY } = document.currentScript.dataset;
   const measure = /^G-[A-Z0-9]+$/.test(GA || '');
   const replay = /^[a-z0-9]+$/.test(CLARITY || '');
@@ -9,7 +32,7 @@
   const projects = ['ktown', 'hesse', 'analytics', 'octomatic', 'gru']
     .map(id => document.getElementById(id)).filter(Boolean);
   const footer = document.querySelector('footer .foot-in');
-  if (!footer || location.hostname !== 'leo-hs.github.io') return;
+  if (!footer) return;
 
   const settings = document.createElement('button');
   settings.type = 'button';
@@ -21,12 +44,12 @@
   panel.setAttribute('aria-label', 'Privacy settings');
   panel.style.cssText = 'position:fixed;z-index:10000;bottom:16px;right:16px;width:min(410px,calc(100vw - 32px));padding:18px;background:white;color:#181818;border:1px solid #ddd;border-radius:14px;box-shadow:0 6px 28px #0001;font:14px/1.5 var(--body);max-height:80vh;overflow:auto';
   panel.innerHTML = `<strong style="font:600 17px var(--display)">Privacy settings</strong>
-    <p style="margin:8px 0 14px">May I use cookies to see which projects interest visitors? ${measure ? '<a style="text-decoration:underline" href="https://policies.google.com/technologies/partner-sites" target="_blank" rel="noopener noreferrer">Google Analytics</a> measures visits, time and clicks. ' : ''}${replay ? '<a style="text-decoration:underline" href="https://privacy.microsoft.com/privacystatement" target="_blank" rel="noopener noreferrer">Microsoft Clarity</a> records interactions for heatmaps and session replay. ' : ''}Change your choice in the footer.</p>
+    <p style="margin:8px 0 14px">I count visits without cookies or visitor IDs. May I also use cookies for detailed analytics? ${measure ? '<a style="text-decoration:underline" href="https://policies.google.com/technologies/partner-sites" target="_blank" rel="noopener noreferrer">Google Analytics</a> measures visits, time and clicks. ' : ''}${replay ? '<a style="text-decoration:underline" href="https://privacy.microsoft.com/privacystatement" target="_blank" rel="noopener noreferrer">Microsoft Clarity</a> records interactions for heatmaps and session replay. ' : ''}Change your choice in the footer.</p>
     <details style="margin-bottom:12px"><summary style="cursor:pointer">Privacy notice</summary>
-      <p style="margin:6px 0">I use this information to improve my portfolio. If you allow analytics, ${measure && replay ? 'Google and Microsoft' : measure ? 'Google' : 'Microsoft'} can receive your page URL, referral source, device and browser information, IP address and cookie identifiers.${replay ? ' Microsoft also receives page content, clicks and scrolling to reconstruct visits.' : ''} I disable advertising storage. Your choice is stored in this browser. Declining stops future analytics on this page. It does not remove past reports.</p>
+      <p style="margin:6px 0">Each new visit sends the same short message to Google Apps Script without cookies, referring URLs or project details. Google processes the network request. My counter saves only the daily total. If you allow detailed analytics, ${measure && replay ? 'Google and Microsoft' : measure ? 'Google' : 'Microsoft'} can receive your page URL, referral source, device and browser information, IP address and cookie identifiers.${replay ? ' Microsoft also receives page content, clicks and scrolling to reconstruct visits.' : ''} I disable advertising storage. Your choice is stored in this browser. Declining blocks detailed analytics and replay. The daily count continues. It does not remove past reports.</p>
       <p>Embedded YouTube videos and external links have their own privacy practices. Questions? <a style="text-decoration:underline" href="mailto:haesung.lee.810@gmail.com">Contact Haesung</a>.</p>
     </details>
-    <div style="display:flex;gap:10px"><button type="button" value="no">Decline</button><button type="button" value="yes">Allow analytics</button></div>`;
+    <div style="display:flex;gap:10px"><button type="button" value="no">Decline optional</button><button type="button" value="yes">Allow analytics</button></div>`;
   document.body.append(panel);
   let choice = null;
   try { choice = localStorage.getItem(key); } catch {}
@@ -38,7 +61,7 @@
     buttons[0].focus();
   };
   if (navigator.globalPrivacyControl) {
-    panel.querySelector('p').textContent = 'Global Privacy Control is on. Analytics and session replay are disabled.';
+    panel.querySelector('p').textContent = 'Global Privacy Control is on. Detailed analytics and replay are off. Only visits are counted, without cookies or visitor IDs.';
     buttons[1].hidden = true;
     buttons[0].textContent = 'Close';
   }
